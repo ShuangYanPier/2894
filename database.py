@@ -315,3 +315,55 @@ class Database:
             })
 
         return trend
+
+    def get_summary_by_date_range(self, start_date, end_date):
+        conn = self._get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute('''
+            SELECT type, SUM(amount)
+            FROM transactions
+            WHERE date >= ? AND date <= ?
+            GROUP BY type
+        ''', (start_date, end_date))
+
+        rows = cursor.fetchall()
+        conn.close()
+
+        income = 0.0
+        expense = 0.0
+
+        for row in rows:
+            if row[0] == 'income':
+                income = row[1] or 0.0
+            elif row[0] == 'expense':
+                expense = row[1] or 0.0
+
+        return {
+            'income': income,
+            'expense': expense,
+            'balance': income - expense
+        }
+
+    def get_expense_by_category_by_date_range(self, start_date, end_date):
+        conn = self._get_connection()
+        cursor = conn.cursor()
+
+        cursor.execute('''
+            SELECT category, SUM(amount) as total
+            FROM transactions
+            WHERE type = 'expense' AND date >= ? AND date <= ?
+            GROUP BY category ORDER BY total DESC
+        ''', (start_date, end_date))
+
+        rows = cursor.fetchall()
+        conn.close()
+
+        categories = []
+        for row in rows:
+            categories.append({
+                'category': row[0],
+                'amount': row[1] or 0.0
+            })
+
+        return categories
