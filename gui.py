@@ -103,10 +103,10 @@ class TransactionDialog(tk.Toplevel):
             messagebox.showerror("错误", "请选择类别")
             return
 
-        date = self.date_var.get().strip()
+        date_str = self.date_var.get().strip()
         try:
-            transaction_date = datetime.strptime(date, "%Y-%m-%d").date()
-            today = date.today()
+            transaction_date = datetime.strptime(date_str, "%Y-%m-%d").date()
+            today = datetime.now().date()
             if transaction_date > today:
                 messagebox.showerror("错误", "不能添加未来时间的交易")
                 return
@@ -120,7 +120,7 @@ class TransactionDialog(tk.Toplevel):
             'type': self.type_var.get(),
             'amount': amount,
             'category': category,
-            'date': date,
+            'date': date_str,
             'description': description
         }
         self.destroy()
@@ -657,10 +657,10 @@ class AccountingApp:
             messagebox.showerror("错误", "请选择类别")
             return
 
-        date = self.add_date_var.get().strip()
+        date_str = self.add_date_var.get().strip()
         try:
-            transaction_date = datetime.strptime(date, "%Y-%m-%d").date()
-            today = date.today()
+            transaction_date = datetime.strptime(date_str, "%Y-%m-%d").date()
+            today = datetime.now().date()
             if transaction_date > today:
                 messagebox.showerror("错误", "不能添加未来时间的交易")
                 return
@@ -674,7 +674,7 @@ class AccountingApp:
             trans_type=self.add_type_var.get(),
             amount=amount,
             category=category,
-            date=date,
+            date=date_str,
             description=description
         )
 
