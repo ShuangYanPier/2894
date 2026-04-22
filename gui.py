@@ -105,7 +105,11 @@ class TransactionDialog(tk.Toplevel):
 
         date = self.date_var.get().strip()
         try:
-            datetime.strptime(date, "%Y-%m-%d")
+            transaction_date = datetime.strptime(date, "%Y-%m-%d").date()
+            today = date.today()
+            if transaction_date > today:
+                messagebox.showerror("错误", "不能添加未来时间的交易")
+                return
         except ValueError:
             messagebox.showerror("错误", "日期格式应为 YYYY-MM-DD")
             return
@@ -411,19 +415,27 @@ class AccountingApp:
                 return
 
             try:
-                datetime.strptime(start_date, "%Y-%m-%d")
+                start_date_obj = datetime.strptime(start_date, "%Y-%m-%d").date()
             except ValueError:
                 messagebox.showerror("错误", "开始日期格式应为 YYYY-MM-DD")
                 return
 
             try:
-                datetime.strptime(end_date, "%Y-%m-%d")
+                end_date_obj = datetime.strptime(end_date, "%Y-%m-%d").date()
             except ValueError:
                 messagebox.showerror("错误", "结束日期格式应为 YYYY-MM-DD")
                 return
 
             if start_date > end_date:
                 messagebox.showerror("错误", "开始日期不能大于结束日期")
+                return
+
+            today = date.today()
+            if start_date_obj > today:
+                messagebox.showerror("错误", "开始日期不能是未来时间")
+                return
+            if end_date_obj > today:
+                messagebox.showerror("错误", "结束日期不能是未来时间")
                 return
 
             summary = self.db.get_summary_by_date_range(start_date, end_date)
@@ -439,10 +451,19 @@ class AccountingApp:
                 messagebox.showerror("错误", "请输入有效的年份")
                 return
 
+            today = date.today()
+            if year > today.year:
+                messagebox.showerror("错误", "不能统计未来年份的数据")
+                return
+
             month_str = self.stat_month_var.get().strip()
             month = int(month_str) if month_str and month_str != "全年" else None
 
             if month:
+                if year == today.year and month > today.month:
+                    messagebox.showerror("错误", "不能统计未来月份的数据")
+                    return
+
                 summary = self.db.get_monthly_summary(year, month)
                 expense_categories = self.db.get_expense_by_category(year, month)
             else:
@@ -475,11 +496,11 @@ class AccountingApp:
             ax.axis('equal')
 
             if mode == "range":
-                title = f"支出类别占比 ({start_date} 至 {end_date})\n总计: ¥{total:.2f}"
+                title = f"支出类别占比 ({start_date} 至 {end_date})\n总计: {total:.2f}元"
             elif month:
-                title = f"支出类别占比 ({year}年{month}月)\n总计: ¥{total:.2f}"
+                title = f"支出类别占比 ({year}年{month}月)\n总计: {total:.2f}元"
             else:
-                title = f"支出类别占比 ({year}年)\n总计: ¥{total:.2f}"
+                title = f"支出类别占比 ({year}年)\n总计: {total:.2f}元"
 
             ax.set_title(title, fontsize=12, pad=10)
 
@@ -638,7 +659,11 @@ class AccountingApp:
 
         date = self.add_date_var.get().strip()
         try:
-            datetime.strptime(date, "%Y-%m-%d")
+            transaction_date = datetime.strptime(date, "%Y-%m-%d").date()
+            today = date.today()
+            if transaction_date > today:
+                messagebox.showerror("错误", "不能添加未来时间的交易")
+                return
         except ValueError:
             messagebox.showerror("错误", "日期格式应为 YYYY-MM-DD")
             return
