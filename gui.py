@@ -374,9 +374,6 @@ class AccountingApp:
         balance_color = 'green' if summary['balance'] >= 0 else 'red'
         self.summary_balance_var.set(f"结余: ¥{summary['balance']:.2f}")
 
-        for widget in self.summary_income_var.winfo_children():
-            pass
-
         self.update_pie_chart(expense_categories, month)
         self.update_bar_chart(monthly_trend, year)
 
