@@ -1,6 +1,9 @@
 import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
-from datetime import datetime
+from datetime import datetime, date
+import matplotlib
+matplotlib.rcParams['font.sans-serif'] = ['SimHei', 'Microsoft YaHei', 'Arial Unicode MS', 'SimSun', 'KaiTi']
+matplotlib.rcParams['axes.unicode_minus'] = False
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
@@ -100,9 +103,13 @@ class TransactionDialog(tk.Toplevel):
             messagebox.showerror("错误", "请选择类别")
             return
 
-        date = self.date_var.get().strip()
+        date_str = self.date_var.get().strip()
         try:
-            datetime.strptime(date, "%Y-%m-%d")
+            transaction_date = datetime.strptime(date_str, "%Y-%m-%d").date()
+            today = datetime.now().date()
+            if transaction_date > today:
+                messagebox.showerror("错误", "不能添加未来时间的交易")
+                return
         except ValueError:
             messagebox.showerror("错误", "日期格式应为 YYYY-MM-DD")
             return
@@ -113,7 +120,7 @@ class TransactionDialog(tk.Toplevel):
             'type': self.type_var.get(),
             'amount': amount,
             'category': category,
-            'date': date,
+            'date': date_str,
             'description': description
         }
         self.destroy()
@@ -178,9 +185,9 @@ class AccountingApp:
         ttk.Entry(filter_frame, textvariable=self.end_date_var, width=12).grid(row=0, column=3, padx=5, pady=5)
 
         ttk.Label(filter_frame, text="类型:").grid(row=0, column=4, padx=5, pady=5)
-        self.filter_type_var = tk.StringVar()
+        self.filter_type_var = tk.StringVar(value="全部")
         type_combo = ttk.Combobox(filter_frame, textvariable=self.filter_type_var, 
-                                   values=["", "收入", "支出"], width=10, state="readonly")
+                                   values=["全部", "收入", "支出"], width=10, state="readonly")
         type_combo.grid(row=0, column=5, padx=5, pady=5)
 
         ttk.Label(filter_frame, text="类别:").grid(row=0, column=6, padx=5, pady=5)
@@ -240,7 +247,7 @@ class AccountingApp:
 
     def update_filter_categories(self):
         all_categories = self.db.get_categories()
-        category_names = [""] + [cat['name'] for cat in all_categories]
+        category_names = ["全部"] + [cat['name'] for cat in all_categories]
         self.filter_category_combo['values'] = category_names
 
     def create_add_tab(self):
@@ -302,17 +309,50 @@ class AccountingApp:
         control_frame = ttk.LabelFrame(self.statistics_tab, text="统计设置", padding="10")
         control_frame.pack(fill=tk.X, padx=10, pady=10)
 
-        ttk.Label(control_frame, text="年份:").grid(row=0, column=0, padx=5, pady=5)
+        self.stat_mode_var = tk.StringVar(value="year")
+        mode_frame = ttk.Frame(control_frame)
+        mode_frame.grid(row=0, column=0, columnspan=10, pady=5, sticky=tk.W)
+        ttk.Label(mode_frame, text="统计模式:").pack(side=tk.LEFT, padx=5)
+        ttk.Radiobutton(mode_frame, text="全年统计", value="year", 
+                       variable=self.stat_mode_var, command=self._toggle_stat_controls).pack(side=tk.LEFT, padx=10)
+        ttk.Radiobutton(mode_frame, text="单月统计", value="month", 
+                       variable=self.stat_mode_var, command=self._toggle_stat_controls).pack(side=tk.LEFT, padx=10)
+        ttk.Radiobutton(mode_frame, text="跨月统计", value="range", 
+                       variable=self.stat_mode_var, command=self._toggle_stat_controls).pack(side=tk.LEFT, padx=10)
+
+        self.year_month_frame = ttk.Frame(control_frame)
+        self.year_month_frame.grid(row=1, column=0, columnspan=10, pady=5, sticky=tk.W)
+
+        ttk.Label(self.year_month_frame, text="年份:").grid(row=0, column=0, padx=5, pady=5)
         self.stat_year_var = tk.StringVar(value=str(datetime.now().year))
-        ttk.Entry(control_frame, textvariable=self.stat_year_var, width=8).grid(row=0, column=1, padx=5, pady=5)
+        self.stat_year_entry = ttk.Entry(self.year_month_frame, textvariable=self.stat_year_var, width=8)
+        self.stat_year_entry.grid(row=0, column=1, padx=5, pady=5)
 
-        ttk.Label(control_frame, text="月份:").grid(row=0, column=2, padx=5, pady=5)
-        self.stat_month_var = tk.StringVar(value=str(datetime.now().month))
-        months = [""] + [str(m) for m in range(1, 13)]
-        ttk.Combobox(control_frame, textvariable=self.stat_month_var, values=months, 
-                      width=6, state="readonly").grid(row=0, column=3, padx=5, pady=5)
+        ttk.Label(self.year_month_frame, text="月份:").grid(row=0, column=2, padx=5, pady=5)
+        self.stat_month_var = tk.StringVar(value="全年")
+        months = ["全年"] + [str(m) for m in range(1, 13)]
+        self.stat_month_combo = ttk.Combobox(self.year_month_frame, textvariable=self.stat_month_var, 
+                                               values=months, width=6, state="readonly")
+        self.stat_month_combo.grid(row=0, column=3, padx=5, pady=5)
 
-        ttk.Button(control_frame, text="生成统计", command=self.generate_statistics).grid(row=0, column=4, padx=20, pady=5)
+        self.range_frame = ttk.Frame(control_frame)
+        self.range_frame.grid(row=1, column=0, columnspan=10, pady=5, sticky=tk.W)
+
+        ttk.Label(self.range_frame, text="开始日期:").grid(row=0, column=0, padx=5, pady=5)
+        self.stat_start_date_var = tk.StringVar(value=f"{datetime.now().year}-01-01")
+        ttk.Entry(self.range_frame, textvariable=self.stat_start_date_var, width=12).grid(row=0, column=1, padx=5, pady=5)
+
+        ttk.Label(self.range_frame, text="结束日期:").grid(row=0, column=2, padx=5, pady=5)
+        self.stat_end_date_var = tk.StringVar(value=datetime.now().strftime("%Y-%m-%d"))
+        ttk.Entry(self.range_frame, textvariable=self.stat_end_date_var, width=12).grid(row=0, column=3, padx=5, pady=5)
+
+        ttk.Label(self.range_frame, text="(格式: YYYY-MM-DD)").grid(row=0, column=4, padx=5, pady=5)
+
+        button_frame = ttk.Frame(control_frame)
+        button_frame.grid(row=2, column=0, columnspan=10, pady=10)
+        ttk.Button(button_frame, text="生成统计", command=self.generate_statistics).pack(side=tk.LEFT, padx=20)
+
+        self._toggle_stat_controls()
 
         summary_frame = ttk.LabelFrame(self.statistics_tab, text="收支汇总", padding="10")
         summary_frame.pack(fill=tk.X, padx=10, pady=5)
@@ -347,40 +387,99 @@ class AccountingApp:
 
         self.generate_statistics()
 
+    def _toggle_stat_controls(self):
+        mode = self.stat_mode_var.get()
+        if mode == "range":
+            self.year_month_frame.grid_remove()
+            self.range_frame.grid()
+        else:
+            self.range_frame.grid_remove()
+            self.year_month_frame.grid()
+
     def generate_statistics(self):
-        try:
-            year = int(self.stat_year_var.get().strip())
-            if year < 1900 or year > 2100:
+        mode = self.stat_mode_var.get()
+        summary = None
+        expense_categories = None
+        monthly_trend = None
+        year = None
+        month = None
+        start_date = None
+        end_date = None
+
+        if mode == "range":
+            start_date = self.stat_start_date_var.get().strip()
+            end_date = self.stat_end_date_var.get().strip()
+
+            if not start_date or not end_date:
+                messagebox.showerror("错误", "请输入开始日期和结束日期")
+                return
+
+            try:
+                start_date_obj = datetime.strptime(start_date, "%Y-%m-%d").date()
+            except ValueError:
+                messagebox.showerror("错误", "开始日期格式应为 YYYY-MM-DD")
+                return
+
+            try:
+                end_date_obj = datetime.strptime(end_date, "%Y-%m-%d").date()
+            except ValueError:
+                messagebox.showerror("错误", "结束日期格式应为 YYYY-MM-DD")
+                return
+
+            if start_date > end_date:
+                messagebox.showerror("错误", "开始日期不能大于结束日期")
+                return
+
+            today = date.today()
+            if start_date_obj > today:
+                messagebox.showerror("错误", "开始日期不能是未来时间")
+                return
+            if end_date_obj > today:
+                messagebox.showerror("错误", "结束日期不能是未来时间")
+                return
+
+            summary = self.db.get_summary_by_date_range(start_date, end_date)
+            expense_categories = self.db.get_expense_by_category_by_date_range(start_date, end_date)
+
+        else:
+            try:
+                year = int(self.stat_year_var.get().strip())
+                if year < 1900 or year > 2100:
+                    messagebox.showerror("错误", "请输入有效的年份")
+                    return
+            except ValueError:
                 messagebox.showerror("错误", "请输入有效的年份")
                 return
-        except ValueError:
-            messagebox.showerror("错误", "请输入有效的年份")
-            return
 
-        month_str = self.stat_month_var.get().strip()
-        month = int(month_str) if month_str else None
+            today = date.today()
+            if year > today.year:
+                messagebox.showerror("错误", "不能统计未来年份的数据")
+                return
 
-        if month:
-            summary = self.db.get_monthly_summary(year, month)
-            expense_categories = self.db.get_expense_by_category(year, month)
-        else:
-            summary = self.db.get_yearly_summary(year)
-            expense_categories = self.db.get_expense_by_category(year)
+            month_str = self.stat_month_var.get().strip()
+            month = int(month_str) if month_str and month_str != "全年" else None
 
-        monthly_trend = self.db.get_monthly_trend(year)
+            if month:
+                if year == today.year and month > today.month:
+                    messagebox.showerror("错误", "不能统计未来月份的数据")
+                    return
+
+                summary = self.db.get_monthly_summary(year, month)
+                expense_categories = self.db.get_expense_by_category(year, month)
+            else:
+                summary = self.db.get_yearly_summary(year)
+                expense_categories = self.db.get_expense_by_category(year)
+
+            monthly_trend = self.db.get_monthly_trend(year)
 
         self.summary_income_var.set(f"收入: ¥{summary['income']:.2f}")
         self.summary_expense_var.set(f"支出: ¥{summary['expense']:.2f}")
-        balance_color = 'green' if summary['balance'] >= 0 else 'red'
         self.summary_balance_var.set(f"结余: ¥{summary['balance']:.2f}")
 
-        for widget in self.summary_income_var.winfo_children():
-            pass
+        self.update_pie_chart(expense_categories, mode, year, month, start_date, end_date)
+        self.update_bar_chart(monthly_trend, year, mode)
 
-        self.update_pie_chart(expense_categories, month)
-        self.update_bar_chart(monthly_trend, year)
-
-    def update_pie_chart(self, expense_categories, month):
+    def update_pie_chart(self, expense_categories, mode, year=None, month=None, start_date=None, end_date=None):
         self.pie_figure.clear()
         ax = self.pie_figure.add_subplot(111)
 
@@ -395,7 +494,14 @@ class AccountingApp:
                 startangle=90, colors=colors
             )
             ax.axis('equal')
-            title = f"支出类别占比 (总计: ¥{total:.2f})"
+
+            if mode == "range":
+                title = f"支出类别占比 ({start_date} 至 {end_date})\n总计: {total:.2f}元"
+            elif month:
+                title = f"支出类别占比 ({year}年{month}月)\n总计: {total:.2f}元"
+            else:
+                title = f"支出类别占比 ({year}年)\n总计: {total:.2f}元"
+
             ax.set_title(title, fontsize=12, pad=10)
 
             for autotext in autotexts:
@@ -407,27 +513,32 @@ class AccountingApp:
         self.pie_figure.tight_layout()
         self.pie_canvas.draw()
 
-    def update_bar_chart(self, monthly_trend, year):
+    def update_bar_chart(self, monthly_trend, year, mode):
         self.bar_figure.clear()
         ax = self.bar_figure.add_subplot(111)
 
-        months = [str(m) for m in range(1, 13)]
-        incomes = [data['income'] for data in monthly_trend]
-        expenses = [data['expense'] for data in monthly_trend]
+        if mode == "range":
+            ax.text(0.5, 0.5, "跨月统计模式下\n无月度趋势图", ha='center', va='center', fontsize=12)
+            ax.set_title("跨月统计", fontsize=12, pad=10)
+            ax.axis('off')
+        else:
+            months = [str(m) for m in range(1, 13)]
+            incomes = [data['income'] for data in monthly_trend]
+            expenses = [data['expense'] for data in monthly_trend]
 
-        x = range(len(months))
-        width = 0.35
+            x = range(len(months))
+            width = 0.35
 
-        bars1 = ax.bar([i - width/2 for i in x], incomes, width, label='收入', color='green', alpha=0.7)
-        bars2 = ax.bar([i + width/2 for i in x], expenses, width, label='支出', color='red', alpha=0.7)
+            bars1 = ax.bar([i - width/2 for i in x], incomes, width, label='收入', color='green', alpha=0.7)
+            bars2 = ax.bar([i + width/2 for i in x], expenses, width, label='支出', color='red', alpha=0.7)
 
-        ax.set_xlabel('月份')
-        ax.set_ylabel('金额 (元)')
-        ax.set_title(f'{year}年月度收支趋势', fontsize=12, pad=10)
-        ax.set_xticks(x)
-        ax.set_xticklabels(months)
-        ax.legend()
-        ax.grid(axis='y', alpha=0.3)
+            ax.set_xlabel('月份')
+            ax.set_ylabel('金额 (元)')
+            ax.set_title(f'{year}年月度收支趋势', fontsize=12, pad=10)
+            ax.set_xticks(x)
+            ax.set_xticklabels(months)
+            ax.legend()
+            ax.grid(axis='y', alpha=0.3)
 
         self.bar_figure.tight_layout()
         self.bar_canvas.draw()
@@ -450,7 +561,8 @@ class AccountingApp:
         elif type_filter == "支出":
             trans_type = "expense"
 
-        category = self.filter_category_var.get().strip() or None
+        category_str = self.filter_category_var.get().strip()
+        category = None if category_str == "全部" or not category_str else category_str
         keyword = self.keyword_var.get().strip() or None
 
         if start_date:
@@ -510,8 +622,8 @@ class AccountingApp:
     def reset_filters(self):
         self.start_date_var.set("")
         self.end_date_var.set("")
-        self.filter_type_var.set("")
-        self.filter_category_var.set("")
+        self.filter_type_var.set("全部")
+        self.filter_category_var.set("全部")
         self.keyword_var.set("")
         self.refresh_transactions()
 
@@ -545,9 +657,13 @@ class AccountingApp:
             messagebox.showerror("错误", "请选择类别")
             return
 
-        date = self.add_date_var.get().strip()
+        date_str = self.add_date_var.get().strip()
         try:
-            datetime.strptime(date, "%Y-%m-%d")
+            transaction_date = datetime.strptime(date_str, "%Y-%m-%d").date()
+            today = datetime.now().date()
+            if transaction_date > today:
+                messagebox.showerror("错误", "不能添加未来时间的交易")
+                return
         except ValueError:
             messagebox.showerror("错误", "日期格式应为 YYYY-MM-DD")
             return
@@ -558,7 +674,7 @@ class AccountingApp:
             trans_type=self.add_type_var.get(),
             amount=amount,
             category=category,
-            date=date,
+            date=date_str,
             description=description
         )
 
